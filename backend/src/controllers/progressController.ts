@@ -9,7 +9,8 @@ const uploadPlanSchema = z.object({
 export async function progress(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const id = Number(req.params.id);
-    const data = await progressService.getPackageProgress(req.user!, id);
+    const asOn = req.query.asOn ? String(req.query.asOn) : undefined;
+    const data = await progressService.getPackageProgress(req.user!, id, asOn);
     res.json(data);
   } catch (err) {
     next(err);
@@ -19,7 +20,8 @@ export async function progress(req: Request, res: Response, next: NextFunction):
 export async function strip(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const id = Number(req.params.id);
-    const data = await progressService.getPackageStrip(req.user!, id);
+    const asOn = req.query.asOn ? String(req.query.asOn) : undefined;
+    const data = await progressService.getPackageStrip(req.user!, id, asOn);
     res.json(data);
   } catch (err) {
     next(err);
@@ -79,9 +81,11 @@ export async function planVsActual(
 ): Promise<void> {
   try {
     const id = Number(req.params.id);
-    const data = await progressService.getPlanVsActual(req.user!, id);
+    const asOn = req.query.asOn ? String(req.query.asOn) : undefined;
+    const data = await progressService.getPlanVsActual(req.user!, id, asOn);
     res.json(data);
   } catch (err) {
     next(err);
   }
 }
+

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ArrowUpDown, FilePlus2, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FilePlus2, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '../components/StatusBadge';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatIST, formatRange, formatRfiNo } from '../lib/chainage';
 
@@ -244,15 +244,43 @@ export function RfiListPage() {
             Latest revision per RFI number · {filteredAndSorted.length} records
           </p>
         </div>
-        {(user?.role === 'CONTRACTOR' || user?.role === 'ADMIN') && (
-          <Link
-            to="/rfis/new"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-accent hover:bg-accent-hover text-accent-text text-[13px] font-semibold transition-colors"
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const params = new URLSearchParams();
+              if (pkgFilter) params.set('package', pkgFilter);
+              if (layerFilter) params.set('layer', layerFilter);
+              if (statusFilter) params.set('status', statusFilter);
+              const qs = params.toString();
+              const base = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+              const res = await fetch(`${base}/rfis/export/excel${qs ? `?${qs}` : ''}`, {
+                headers: { Authorization: `Bearer ${getToken() ?? ''}` },
+              });
+              if (!res.ok) return;
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'rfi-register.xlsx';
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-ink-primary text-[13px] font-medium"
           >
-            <FilePlus2 className="w-4 h-4" />
-            <span>Raise RFI</span>
-          </Link>
-        )}
+            <Download className="w-4 h-4" />
+            <span>Export Excel</span>
+          </button>
+          {(user?.role === 'CONTRACTOR' || user?.role === 'ADMIN') && (
+            <Link
+              to="/rfis/new"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-accent hover:bg-accent-hover text-accent-text text-[13px] font-semibold transition-colors"
+            >
+              <FilePlus2 className="w-4 h-4" />
+              <span>Raise RFI</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Saved Views + Compact Filters */}

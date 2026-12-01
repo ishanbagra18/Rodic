@@ -7,6 +7,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', rfiController.list);
+router.get('/export/excel', rfiController.exportExcel);
 router.get('/:id', rfiController.getById);
 router.post('/', requireRole('CONTRACTOR'), rfiController.create);
 router.patch('/:id', requireRole('CONTRACTOR'), rfiController.edit);
@@ -19,3 +20,4 @@ router.post('/:id/partly-approve', requireRole('ENGINEER'), rfiController.partly
 router.post('/:id/resubmit', requireRole('CONTRACTOR'), rfiController.resubmit);
 
 export default router;
+

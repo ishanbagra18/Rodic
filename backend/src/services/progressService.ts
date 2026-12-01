@@ -17,15 +17,33 @@ import { AppError } from '../utils/errors';
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 
-export async function getPackageProgress(user: AuthUser, packageId: number) {
+function parseAsOnCutoff(asOn?: string): Date | null {
+  if (!asOn) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(asOn)) {
+    throw new AppError(400, 'VALIDATION_ERROR', `Invalid asOn date "${asOn}". Expected YYYY-MM-DD`);
+  }
+  const d = new Date(`${asOn}T23:59:59.999+05:30`);
+  if (Number.isNaN(d.getTime())) {
+    throw new AppError(400, 'VALIDATION_ERROR', `Invalid asOn date "${asOn}"`);
+  }
+  return d;
+}
+
+export async function getPackageProgress(user: AuthUser, packageId: number, asOn?: string) {
   const pkg = await assertPackageAccess(user, packageId);
   const layers = await layerRepo.listLayers();
   const totalMetres = pkg.end_m - pkg.start_m;
+  const cutoff = parseAsOnCutoff(asOn);
 
-  const approvedRes = await query<{ layer_id: number; start_m: number; end_m: number }>(
-    'SELECT layer_id, start_m, end_m FROM approved_stretches WHERE package_id = $1',
-    [packageId],
-  );
+  const approvedRes = cutoff
+    ? await query<{ layer_id: number; start_m: number; end_m: number }>(
+        'SELECT layer_id, start_m, end_m FROM approved_stretches WHERE package_id = $1 AND approved_at <= $2',
+        [packageId, cutoff],
+      )
+    : await query<{ layer_id: number; start_m: number; end_m: number }>(
+        'SELECT layer_id, start_m, end_m FROM approved_stretches WHERE package_id = $1',
+        [packageId],
+      );
 
   const byLayer = new Map<number, Interval[]>();
   for (const row of approvedRes.rows) {
@@ -53,28 +71,56 @@ export async function getPackageProgress(user: AuthUser, packageId: number) {
   return { package: pkg, progress };
 }
 
-export async function getPackageStrip(user: AuthUser, packageId: number) {
+export async function getPackageStrip(user: AuthUser, packageId: number, asOn?: string) {
   const pkg = await assertPackageAccess(user, packageId);
   const layers = await layerRepo.listLayers();
+  const cutoff = parseAsOnCutoff(asOn);
 
-  const approvedRes = await query<{ layer_id: number; start_m: number; end_m: number }>(
-    'SELECT layer_id, start_m, end_m FROM approved_stretches WHERE package_id = $1',
-    [packageId],
-  );
+  const approvedRes = cutoff
+    ? await query<{ layer_id: number; start_m: number; end_m: number }>(
+        'SELECT layer_id, start_m, end_m FROM approved_stretches WHERE package_id = $1 AND approved_at <= $2',
+        [packageId, cutoff],
+      )
+    : await query<{ layer_id: number; start_m: number; end_m: number }>(
+        'SELECT layer_id, start_m, end_m FROM approved_stretches WHERE package_id = $1',
+        [packageId],
+      );
 
-  const rfisRes = await query<{
-    layer_id: number;
-    start_m: number;
-    end_m: number;
-    status: string;
-    revision: number;
-    parent_rfi_id: number | null;
-  }>(
-    `SELECT layer_id, start_m, end_m, status, revision, parent_rfi_id
-     FROM rfis
-     WHERE package_id = $1`,
-    [packageId],
-  );
+  const rfisRes = cutoff
+    ? await query<{
+        layer_id: number;
+        start_m: number;
+        end_m: number;
+        status: string;
+        revision: number;
+        parent_rfi_id: number | null;
+      }>(
+        `SELECT layer_id, start_m, end_m,
+                CASE
+                  WHEN decided_at IS NOT NULL AND decided_at <= $2 THEN status::text
+                  WHEN inspected_at IS NOT NULL AND inspected_at <= $2 THEN 'INSPECTED'
+                  WHEN scheduled_at IS NOT NULL AND scheduled_at <= $2 THEN 'SCHEDULED'
+                  WHEN submitted_at IS NOT NULL AND submitted_at <= $2 THEN 'SUBMITTED'
+                  ELSE 'DRAFT'
+                END AS status,
+                revision, parent_rfi_id
+         FROM rfis
+         WHERE package_id = $1 AND created_at <= $2`,
+        [packageId, cutoff],
+      )
+    : await query<{
+        layer_id: number;
+        start_m: number;
+        end_m: number;
+        status: string;
+        revision: number;
+        parent_rfi_id: number | null;
+      }>(
+        `SELECT layer_id, start_m, end_m, status, revision, parent_rfi_id
+         FROM rfis
+         WHERE package_id = $1`,
+        [packageId],
+      );
 
   const strip = layers.map((layer) => {
     const approved = approvedRes.rows
@@ -348,10 +394,11 @@ export async function uploadPlansCsv(user: AuthUser, packageId: number, csvText:
   });
 }
 
-export async function getPlanVsActual(user: AuthUser, packageId: number) {
+export async function getPlanVsActual(user: AuthUser, packageId: number, asOn?: string) {
   const pkg = await assertPackageAccess(user, packageId);
   const layers = await layerRepo.listLayers();
-  const currentNow = now();
+  const cutoff = parseAsOnCutoff(asOn);
+  const currentNow = cutoff ?? now();
 
   const plansRes = await query<{
     layer_id: number;
@@ -365,18 +412,31 @@ export async function getPlanVsActual(user: AuthUser, packageId: number) {
     [packageId],
   );
 
-  const approvalsRes = await query<{
-    layer_id: number;
-    start_m: number;
-    end_m: number;
-    approved_at: Date;
-  }>(
-    `SELECT layer_id, start_m, end_m, approved_at
-     FROM approved_stretches
-     WHERE package_id = $1
-     ORDER BY approved_at ASC`,
-    [packageId],
-  );
+  const approvalsRes = cutoff
+    ? await query<{
+        layer_id: number;
+        start_m: number;
+        end_m: number;
+        approved_at: Date;
+      }>(
+        `SELECT layer_id, start_m, end_m, approved_at
+         FROM approved_stretches
+         WHERE package_id = $1 AND approved_at <= $2
+         ORDER BY approved_at ASC`,
+        [packageId, cutoff],
+      )
+    : await query<{
+        layer_id: number;
+        start_m: number;
+        end_m: number;
+        approved_at: Date;
+      }>(
+        `SELECT layer_id, start_m, end_m, approved_at
+         FROM approved_stretches
+         WHERE package_id = $1
+         ORDER BY approved_at ASC`,
+        [packageId],
+      );
 
   const result = layers.map((layer) => {
     const layerPlans = plansRes.rows
@@ -408,3 +468,4 @@ export async function getPlanVsActual(user: AuthUser, packageId: number) {
 
   return { package: pkg, layers: result };
 }
+

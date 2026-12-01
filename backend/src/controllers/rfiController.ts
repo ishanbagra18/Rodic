@@ -1,6 +1,8 @@
 import { NextFunction, Request, Response } from 'express';
+import ExcelJS from 'exceljs';
 import { z } from 'zod';
-import { parseChainage } from '../domain/chainage';
+import { formatIST } from '../config/clock';
+import { formatChainage, parseChainage } from '../domain/chainage';
 import { RfiStatus } from '../domain/rfiStateMachine';
 import * as rfiRepo from '../repositories/rfiRepo';
 import * as rfiService from '../services/rfiService';
@@ -244,3 +246,70 @@ export async function resubmit(req: Request, res: Response, next: NextFunction):
     next(err);
   }
 }
+
+export async function exportExcel(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const packageId = req.query.package ? Number(req.query.package) : undefined;
+    const layerId = req.query.layer ? Number(req.query.layer) : undefined;
+    const status = req.query.status ? (String(req.query.status) as RfiStatus) : undefined;
+    const rfis = await rfiRepo.listRfis(req.user!, { packageId, layerId, status });
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('RFI Register', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+    });
+
+    sheet.columns = [
+      { header: 'RFI No', key: 'rfiNo', width: 18 },
+      { header: 'Rev', key: 'revision', width: 8 },
+      { header: 'Package', key: 'packageCode', width: 12 },
+      { header: 'Layer', key: 'layerName', width: 16 },
+      { header: 'From', key: 'from', width: 12 },
+      { header: 'To', key: 'to', width: 12 },
+      { header: 'Length (m)', key: 'lengthM', width: 12 },
+      { header: 'Status', key: 'status', width: 18 },
+      { header: 'Contractor', key: 'contractor', width: 22 },
+      { header: 'Engineer', key: 'engineer', width: 20 },
+      { header: 'Submitted (IST)', key: 'submittedAt', width: 24 },
+    ];
+
+    const headerRow = sheet.getRow(1);
+    headerRow.font = { bold: true };
+
+    for (const r of rfis) {
+      const rfiNoLabel = r.revision > 0 ? `${r.rfi_no}/R${r.revision}` : r.rfi_no;
+      const row = sheet.addRow({
+        rfiNo: rfiNoLabel,
+        revision: r.revision,
+        packageCode: r.package_code,
+        layerName: r.layer_name,
+        from: formatChainage(r.start_m),
+        to: formatChainage(r.end_m),
+        lengthM: r.end_m - r.start_m,
+        status: r.status,
+        contractor: r.contractor_name,
+        engineer: r.engineer_name ?? '—',
+        submittedAt: r.submitted_at ? formatIST(r.submitted_at) : '—',
+      });
+      // Ensure chainage is stored explicitly as text
+      row.getCell('from').numFmt = '@';
+      row.getCell('to').numFmt = '@';
+      row.getCell('lengthM').numFmt = '#,##0';
+    }
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', 'attachment; filename="rfi-register.xlsx"');
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+}
+

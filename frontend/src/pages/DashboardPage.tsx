@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Clock, X } from 'lucide-react';
+import { AlertTriangle, Clock, Download, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -18,6 +18,7 @@ import { StripLayer, StripSegment, StripView } from '../components/StripView';
 import { apiFetch } from '../lib/api';
 import { useAppState } from '../lib/appState';
 import { formatIST, formatRange, formatRfiNo } from '../lib/chainage';
+import { exportStripAsPng } from '../lib/exportPng';
 import { PackageItem, RfiItem } from './RfiListPage';
 
 interface LayerProgress {
@@ -285,6 +286,24 @@ export function DashboardPage() {
             layers={stripQuery.data.strip}
             onSelectSegment={(layerId, layerName, seg) =>
               setClickedStretch({ layerId, layerName, seg })
+            }
+            headerActions={
+              <button
+                type="button"
+                onClick={() => {
+                  if (stripSvgRef.current && pkgInfo) {
+                    void exportStripAsPng(stripSvgRef.current, {
+                      packageCode: pkgInfo.code,
+                      packageName: pkgInfo.name,
+                      asOnDate: asOnDate || undefined,
+                    });
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] font-medium text-ink-primary"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export PNG</span>
+              </button>
             }
           />
         ) : null}
