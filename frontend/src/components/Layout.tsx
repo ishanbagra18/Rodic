@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Popover from '@radix-ui/react-popover';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   Bell,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   FilePlus2,
   FileText,
   HelpCircle,
@@ -22,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { apiFetch } from '../lib/api';
 import { useAppState } from '../lib/appState';
 import { useAuth } from '../lib/auth';
 import { CommandPalette } from './CommandPalette';
@@ -49,9 +52,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
   } = useAppState();
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const lastKeyRef = useRef<{ key: string; ts: number } | null>(null);
+
+  const devClockQuery = useQuery({
+    queryKey: ['dev-clock'],
+    queryFn: () =>
+      apiFetch<{ enabled: boolean; nowFormatted: string; isShifted: boolean }>('/dev/clock'),
+    enabled: Boolean(user),
+    refetchInterval: 15_000,
+  });
+
+  const handleResetClock = async () => {
+    await apiFetch('/dev/clock', {
+      method: 'POST',
+      body: JSON.stringify({ reset: true }),
+    });
+    await queryClient.invalidateQueries({ queryKey: ['dev-clock'] });
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -430,6 +450,28 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
+
+        {/* Simulated Dev Clock Banner (B6) */}
+        {devClockQuery.data?.isShifted && (
+          <div
+            role="status"
+            className="bg-accent text-accent-text px-4 py-1.5 text-[12px] font-medium flex items-center justify-between gap-3 border-b border-line-strong"
+          >
+            <div className="flex items-center gap-2 font-mono">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>Simulated time: {devClockQuery.data.nowFormatted}</span>
+            </div>
+            {user.role === 'ADMIN' && (
+              <button
+                type="button"
+                onClick={() => void handleResetClock()}
+                className="px-2 py-0.5 rounded-sm bg-[var(--bg-sidebar)] text-white text-[11px] font-semibold hover:opacity-90"
+              >
+                Reset Clock
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Main Workspace */}
         <main className="flex-1 p-4 md:p-5 max-w-[1600px] w-full mx-auto">{children}</main>

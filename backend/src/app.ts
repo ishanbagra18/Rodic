@@ -7,6 +7,7 @@ import { logger } from './config/logger';
 import { pool } from './db/pool';
 import { errorHandler } from './middleware/errorHandler';
 import authRoutes from './routes/authRoutes';
+import devRoutes from './routes/devRoutes';
 import layerRoutes from './routes/layerRoutes';
 import packageRoutes from './routes/packageRoutes';
 import rfiRoutes from './routes/rfiRoutes';
@@ -47,6 +48,7 @@ export function createApp(): express.Express {
   app.use('/api/v1/layers', layerRoutes);
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/rfis', rfiRoutes);
+  app.use('/api/v1/dev', devRoutes);
 
   app.use(errorHandler);
 

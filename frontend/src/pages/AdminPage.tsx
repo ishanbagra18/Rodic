@@ -56,6 +56,45 @@ export function AdminPage() {
   // Assign engineers
   const [assignPkgId, setAssignPkgId] = useState<string>('');
   const [selectedEngIds, setSelectedEngIds] = useState<number[]>([]);
+  const [targetClockIso, setTargetClockIso] = useState('');
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  const devClockQuery = useQuery({
+    queryKey: ['dev-clock'],
+    queryFn: () =>
+      apiFetch<{ enabled: boolean; now: string; nowFormatted: string; isShifted: boolean }>(
+        '/dev/clock',
+      ),
+  });
+
+  const shiftClock = async (payload: { offsetHours?: number; targetIso?: string; reset?: boolean }) => {
+    setMsg(null);
+    setErrMsg(null);
+    try {
+      const res = await apiFetch<{ nowFormatted: string }>('/dev/clock', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['dev-clock'] });
+      await queryClient.invalidateQueries({ queryKey: ['stuck'] });
+      setMsg(`Server clock updated: ${res.nowFormatted}`);
+    } catch (err) {
+      setErrMsg(err instanceof ApiError ? err.message : 'Failed to update clock');
+    }
+  };
+
+  const handleResetDemo = async () => {
+    setMsg(null);
+    setErrMsg(null);
+    try {
+      await apiFetch('/dev/reset-demo', { method: 'POST' });
+      setConfirmResetOpen(false);
+      await queryClient.invalidateQueries();
+      setMsg('Demo database reset to initial panel state');
+    } catch (err) {
+      setErrMsg(err instanceof ApiError ? err.message : 'Failed to reset demo data');
+    }
+  };
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -409,6 +448,114 @@ export function AdminPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Dev Clock (B6) & Reset Demo Data (B11) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {devClockQuery.data?.enabled && (
+          <div className="bg-surface border border-line-subtle rounded-md p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold text-ink-primary">
+                Dev Clock (Time Travel)
+              </h2>
+              <span className="font-mono text-[12px] text-ink-secondary">
+                {devClockQuery.data.nowFormatted}
+              </span>
+            </div>
+            <p className="text-[12px] text-ink-muted">
+              Shifts server clock for curing-time (Variant A), 48h overdue, and 30-day stuck checks.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void shiftClock({ offsetHours: 24 })}
+                className="px-2.5 py-1 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] font-mono"
+              >
+                +24h
+              </button>
+              <button
+                type="button"
+                onClick={() => void shiftClock({ offsetHours: 48 })}
+                className="px-2.5 py-1 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] font-mono"
+              >
+                +48h
+              </button>
+              <button
+                type="button"
+                onClick={() => void shiftClock({ offsetHours: 72 })}
+                className="px-2.5 py-1 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] font-mono"
+              >
+                +72h
+              </button>
+              <button
+                type="button"
+                onClick={() => void shiftClock({ offsetHours: 31 * 24 })}
+                className="px-2.5 py-1 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] font-mono"
+              >
+                +31d
+              </button>
+              <button
+                type="button"
+                onClick={() => void shiftClock({ reset: true })}
+                className="px-2.5 py-1 rounded-sm bg-accent text-accent-text text-[12px] font-semibold"
+              >
+                Reset to Real Time
+              </button>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="datetime-local"
+                value={targetClockIso}
+                onChange={(e) => setTargetClockIso(e.target.value)}
+                className="rounded-sm border border-line-strong bg-elevated px-2.5 py-1 text-[12px] font-mono"
+              />
+              <button
+                type="button"
+                disabled={!targetClockIso}
+                onClick={() =>
+                  void shiftClock({ targetIso: new Date(targetClockIso).toISOString() })
+                }
+                className="px-3 py-1 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] font-medium disabled:opacity-40"
+              >
+                Set Exact Time
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="bg-surface border border-line-subtle rounded-md p-5 space-y-3">
+          <h2 className="text-[15px] font-semibold text-ink-primary">Demo Data Reset</h2>
+          <p className="text-[12px] text-ink-muted">
+            Wipes all RFIs, approvals, plans, and audit entries and re-seeds the exact panel
+            starting state.
+          </p>
+          {!confirmResetOpen ? (
+            <button
+              type="button"
+              onClick={() => setConfirmResetOpen(true)}
+              className="px-3.5 py-1.5 rounded-sm bg-[var(--status-rejected-fill)] text-white text-[13px] font-semibold"
+            >
+              Reset Demo Data
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleResetDemo()}
+                className="px-3.5 py-1.5 rounded-sm bg-[var(--status-rejected-fill)] text-white text-[13px] font-semibold"
+              >
+                Confirm Wipe &amp; Re-seed
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(false)}
+                className="px-3 py-1.5 rounded-sm border border-line-strong text-[13px] text-ink-secondary"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

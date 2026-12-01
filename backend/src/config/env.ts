@@ -14,6 +14,10 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(8).default('dev-secret-key-change-in-prod'),
   JWT_EXPIRES_IN: z.string().default('12h'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  DEV_CLOCK: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 const parsed = envSchema.safeParse(process.env);

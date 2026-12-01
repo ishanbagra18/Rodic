@@ -9,6 +9,7 @@
     "migrate:up": "node-pg-migrate up -m migrations",
     "migrate:down": "node-pg-migrate down -m migrations",
     "seed": "tsx src/db/seed.ts",
+    "seed:reset": "tsx src/db/seedReset.ts",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "lint": "eslint src tests",
@@ -46,3 +47,4 @@
     "vitest": "^2.1.8"
   }
 }
+

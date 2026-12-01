@@ -101,7 +101,10 @@ export function NewRfiPage() {
 
   const curingQuery = useQuery({
     queryKey: ['curing-times'],
-    queryFn: () => apiFetch<{ curingTimes: { layer_id: number; layer_name: string; hours: number }[] }>('/layers/curing-times'),
+    queryFn: () =>
+      apiFetch<{ curingTimes: { layerId: number; layerName: string; hours: number }[] }>(
+        '/layers/curing-times',
+      ),
   });
 
   const activePkg = packagesQuery.data?.packages.find((p) => p.id === Number(packageId)) ?? null;
@@ -152,7 +155,7 @@ export function NewRfiPage() {
 
   const lowerCuringHours = useMemo(() => {
     if (!lowerLayer || !curingQuery.data?.curingTimes) return 0;
-    return curingQuery.data.curingTimes.find((c) => c.layer_id === lowerLayer.id)?.hours ?? 0;
+    return curingQuery.data.curingTimes.find((c) => c.layerId === lowerLayer.id)?.hours ?? 0;
   }, [lowerLayer, curingQuery.data]);
 
   const handleSave = async (andSubmit: boolean) => {

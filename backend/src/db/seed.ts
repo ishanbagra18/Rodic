@@ -408,6 +408,26 @@ export async function seedDatabase(): Promise<void> {
   logger.info('Database seed completed successfully');
 }
 
+export async function resetAndSeed(): Promise<void> {
+  await withTransaction(async (client) => {
+    await client.query(
+      `TRUNCATE TABLE
+         audit_log,
+         approved_stretches,
+         rfis,
+         monthly_plans,
+         curing_times,
+         package_engineers,
+         packages,
+         layers,
+         users,
+         companies
+       RESTART IDENTITY CASCADE`,
+    );
+  });
+  await seedDatabase();
+}
+
 if (require.main === module) {
   seedDatabase()
     .then(() => pool.end())
