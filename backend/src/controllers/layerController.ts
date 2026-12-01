@@ -33,3 +33,41 @@ export async function updateOrder(req: Request, res: Response, next: NextFunctio
     next(err);
   }
 }
+
+const updateCuringSchema = z.object({
+  curingTimes: z
+    .array(
+      z.object({
+        layerId: z.number().int().positive(),
+        hours: z.number().int().min(0).max(720),
+      }),
+    )
+    .min(1),
+});
+
+export async function listCuringTimes(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const curingTimes = await layerRepo.listCuringTimes();
+    res.json({ curingTimes });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateCuringTimes(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const body = updateCuringSchema.parse(req.body);
+    const curingTimes = await adminService.updateCuringTimes(req.user!.id, body.curingTimes);
+    res.json({ curingTimes });
+  } catch (err) {
+    next(err);
+  }
+}

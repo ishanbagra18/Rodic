@@ -21,6 +21,11 @@ async function resetAndSeedTestDb() {
       'utf8',
     );
     await client.query(migrationSql);
+    const migration2Sql = fs.readFileSync(
+      path.resolve(__dirname, '../../migrations/002_curing_times.sql'),
+      'utf8',
+    );
+    await client.query(migration2Sql);
   } finally {
     client.release();
   }
@@ -334,5 +339,78 @@ describe('RFI Workflow Integration Tests', () => {
       .set('Authorization', `Bearer ${pmToken}`);
     expect(pvaRes.status).toBe(200);
     expect(pvaRes.body.layers).toHaveLength(6);
+  });
+
+  it('enforces curing time (Variant A) until N hours have elapsed and allows admin updates', async () => {
+    const contractorToken = await loginAs('contractor@abc.com');
+    const engToken = await loginAs('eng1@demo.com');
+    const adminToken = await loginAs('admin@demo.com');
+
+    const pkgRes = await request(app)
+      .get('/api/v1/packages')
+      .set('Authorization', `Bearer ${contractorToken}`);
+    const pkg1 = pkgRes.body.packages.find((p: { code: string }) => p.code === 'PKG1');
+
+    const layerRes = await request(app)
+      .get('/api/v1/layers')
+      .set('Authorization', `Bearer ${contractorToken}`);
+    const gsb = layerRes.body.layers.find((l: { name: string }) => l.name === 'GSB');
+    const wmm = layerRes.body.layers.find((l: { name: string }) => l.name === 'WMM');
+
+    // Approve GSB on 12+000 to 12+500 right now
+    const baseTime = new Date('2026-12-02T08:30:00.000Z'); // 14:00 IST
+    setClock({ now: () => baseTime });
+
+    const gsbDraft = await request(app)
+      .post('/api/v1/rfis')
+      .set('Authorization', `Bearer ${contractorToken}`)
+      .send({ packageId: pkg1.id, layerId: gsb.id, from: '12+000', to: '12+500', description: 'GSB fresh' });
+    const gsbSub = await request(app)
+      .post(`/api/v1/rfis/${gsbDraft.body.rfi.id}/submit`)
+      .set('Authorization', `Bearer ${contractorToken}`)
+      .send({ version: gsbDraft.body.rfi.version });
+    const gsbSch = await request(app)
+      .post(`/api/v1/rfis/${gsbDraft.body.rfi.id}/schedule`)
+      .set('Authorization', `Bearer ${engToken}`)
+      .send({ version: gsbSub.body.rfi.version, scheduledFor: baseTime.toISOString() });
+    const gsbIns = await request(app)
+      .post(`/api/v1/rfis/${gsbDraft.body.rfi.id}/inspect`)
+      .set('Authorization', `Bearer ${engToken}`)
+      .send({ version: gsbSch.body.rfi.version, inspectionNotes: 'Passed' });
+    const gsbApp = await request(app)
+      .post(`/api/v1/rfis/${gsbDraft.body.rfi.id}/approve`)
+      .set('Authorization', `Bearer ${engToken}`)
+      .send({ version: gsbIns.body.rfi.version });
+    expect(gsbApp.status).toBe(200);
+
+    // Try submitting WMM on 12+000 to 12+500 1 hour later -> refused (GSB has 24h curing)
+    setClock({ now: () => new Date(baseTime.getTime() + 60 * 60 * 1000) });
+    const wmmDraft = await request(app)
+      .post('/api/v1/rfis')
+      .set('Authorization', `Bearer ${contractorToken}`)
+      .send({ packageId: pkg1.id, layerId: wmm.id, from: '12+000', to: '12+500', description: 'WMM too early' });
+    const wmmEarly = await request(app)
+      .post(`/api/v1/rfis/${wmmDraft.body.rfi.id}/submit`)
+      .set('Authorization', `Bearer ${contractorToken}`)
+      .send({ version: wmmDraft.body.rfi.version });
+    expect(wmmEarly.status).toBe(422);
+    expect(wmmEarly.body.error.code).toBe('CURING_TIME_NOT_ELAPSED');
+    expect(wmmEarly.body.error.message).toContain('GSB on 12+000 to 12+500 cures at');
+    expect(wmmEarly.body.error.message).toContain('IST');
+
+    // Advance clock past 24h -> submit succeeds
+    setClock({ now: () => new Date(baseTime.getTime() + 24 * 60 * 60 * 1000 + 1000) });
+    const wmmOk = await request(app)
+      .post(`/api/v1/rfis/${wmmDraft.body.rfi.id}/submit`)
+      .set('Authorization', `Bearer ${contractorToken}`)
+      .send({ version: wmmDraft.body.rfi.version });
+    expect(wmmOk.status).toBe(200);
+
+    // Admin can update curing time
+    const updCuring = await request(app)
+      .put('/api/v1/layers/curing-times')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ curingTimes: [{ layerId: gsb.id, hours: 48 }] });
+    expect(updCuring.status).toBe(200);
   });
 });

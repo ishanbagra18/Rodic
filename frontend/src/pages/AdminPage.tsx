@@ -36,6 +36,15 @@ export function AdminPage() {
     queryKey: ['layers'],
     queryFn: () => apiFetch<{ layers: LayerItem[] }>('/layers'),
   });
+  const curingQuery = useQuery({
+    queryKey: ['curing-times'],
+    queryFn: () =>
+      apiFetch<{ curingTimes: { layerId: number; layerName: string; seq: number; hours: number }[] }>(
+        '/layers/curing-times',
+      ),
+  });
+
+  const [curingEdits, setCuringEdits] = useState<Record<number, number>>({});
 
   // New user form
   const [uName, setUName] = useState('');
@@ -235,6 +244,67 @@ export function AdminPage() {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      {/* Curing Times (Variant A) */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Curing Times (Hours after approval before next layer)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Variant A: e.g. 24h after GSB, 72h after DBM.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              setMsg(null);
+              setErrMsg(null);
+              const items = (curingQuery.data?.curingTimes ?? []).map((c) => ({
+                layerId: c.layerId,
+                hours: curingEdits[c.layerId] ?? c.hours,
+              }));
+              try {
+                await apiFetch('/layers/curing-times', {
+                  method: 'PUT',
+                  body: JSON.stringify({ curingTimes: items }),
+                });
+                setMsg('Curing times updated');
+                await queryClient.invalidateQueries({ queryKey: ['curing-times'] });
+              } catch (err) {
+                setErrMsg(err instanceof ApiError ? err.message : 'Failed to update curing times');
+              }
+            }}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium"
+          >
+            Save Curing Times
+          </button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {curingQuery.data?.curingTimes.map((c) => (
+            <div key={c.layerId} className="p-3 rounded-lg border border-slate-200">
+              <div className="text-xs font-medium text-slate-700 mb-1">{c.layerName}</div>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={720}
+                  value={curingEdits[c.layerId] ?? c.hours}
+                  onChange={(e) =>
+                    setCuringEdits((prev) => ({
+                      ...prev,
+                      [c.layerId]: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full rounded border border-slate-300 px-2 py-1 text-sm"
+                />
+                <span className="text-xs text-slate-500">h</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

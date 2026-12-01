@@ -1,5 +1,5 @@
 import { PoolClient } from 'pg';
-import { formatTimeIST, now } from '../config/clock';
+import { formatIST, formatTimeIST, now } from '../config/clock';
 import { withTransaction } from '../db/pool';
 import {
   formatInterval,
@@ -7,6 +7,7 @@ import {
   subtractIntervals,
   validateRange,
 } from '../domain/chainage';
+import { findUncuredStretches } from '../domain/curing';
 import { RfiAction, validateTransition } from '../domain/rfiStateMachine';
 import { writeAudit } from '../repositories/auditRepo';
 import * as layerRepo from '../repositories/layerRepo';
@@ -233,6 +234,32 @@ export async function submitRfi(user: AuthUser, rfiId: number, version: number) 
             missing,
           },
         );
+      }
+
+      // Variant A: Curing time check
+      const curingHours = await layerRepo.getCuringHoursForLayer(prevLayer.id, client);
+      if (curingHours > 0) {
+        const uncured = findUncuredStretches(
+          { startM: existing.start_m, endM: existing.end_m },
+          lowerApprovals.map((a) => ({
+            startM: a.start_m,
+            endM: a.end_m,
+            approvedAt: new Date(a.approved_at),
+          })),
+          curingHours,
+          currentNow,
+        );
+        if (uncured.length > 0) {
+          const msg = uncured
+            .map((u) => `${prevLayer.name} on ${formatInterval(u)} cures at ${formatIST(u.eligibleAt)}`)
+            .join('; ');
+          throw new AppError(422, 'CURING_TIME_NOT_ELAPSED', msg, {
+            requiredLayer: prevLayer,
+            curingHours,
+            missing: uncured,
+            uncured,
+          });
+        }
       }
     }
 

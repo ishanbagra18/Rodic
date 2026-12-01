@@ -58,3 +58,48 @@ export async function updateLayerOrderAndNames(
   }
   return listLayers(client);
 }
+
+export interface CuringTimeRow {
+  layerId: number;
+  layerName: string;
+  seq: number;
+  hours: number;
+}
+
+export async function getCuringHoursForLayer(
+  layerId: number,
+  client?: PoolClient,
+): Promise<number> {
+  const db = client ?? pool;
+  const res = await db.query<{ hours: number }>(
+    'SELECT hours FROM curing_times WHERE layer_id = $1',
+    [layerId],
+  );
+  return res.rows[0]?.hours ?? 0;
+}
+
+export async function listCuringTimes(client?: PoolClient): Promise<CuringTimeRow[]> {
+  const db = client ?? pool;
+  const res = await db.query<CuringTimeRow>(
+    `SELECT l.id AS "layerId", l.name AS "layerName", l.seq, COALESCE(c.hours, 0) AS hours
+     FROM layers l
+     LEFT JOIN curing_times c ON c.layer_id = l.id
+     ORDER BY l.seq ASC`,
+  );
+  return res.rows;
+}
+
+export async function upsertCuringTimes(
+  client: PoolClient,
+  items: { layerId: number; hours: number }[],
+): Promise<CuringTimeRow[]> {
+  for (const item of items) {
+    await client.query(
+      `INSERT INTO curing_times (layer_id, hours)
+       VALUES ($1, $2)
+       ON CONFLICT (layer_id) DO UPDATE SET hours = EXCLUDED.hours`,
+      [item.layerId, item.hours],
+    );
+  }
+  return listCuringTimes(client);
+}

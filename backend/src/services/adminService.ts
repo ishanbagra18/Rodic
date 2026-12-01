@@ -173,3 +173,22 @@ export async function updateLayers(
     return updated;
   });
 }
+
+export async function updateCuringTimes(
+  actorId: number,
+  items: { layerId: number; hours: number }[],
+) {
+  return withTransaction(async (client) => {
+    const oldTimes = await layerRepo.listCuringTimes(client);
+    const updated = await layerRepo.upsertCuringTimes(client, items);
+    await writeAudit(client, {
+      actorId,
+      entity: 'curing_times',
+      entityId: 'all',
+      action: 'UPDATE',
+      oldValue: oldTimes,
+      newValue: updated,
+    });
+    return updated;
+  });
+}

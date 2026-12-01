@@ -169,6 +169,25 @@ export async function seedDatabase(): Promise<void> {
     const subId = layerByName.get('Subgrade')!;
     const gsbId = layerByName.get('GSB')!;
     const wmmId = layerByName.get('WMM')!;
+    const dbmId = layerByName.get('DBM')!;
+    const bcId = layerByName.get('BC')!;
+
+    // 5b. Seed default curing times (Variant A)
+    const curingDefs = [
+      { layerId: embId, hours: 0 },
+      { layerId: subId, hours: 0 },
+      { layerId: gsbId, hours: 24 },
+      { layerId: wmmId, hours: 24 },
+      { layerId: dbmId, hours: 72 },
+      { layerId: bcId, hours: 0 },
+    ];
+    for (const c of curingDefs) {
+      await client.query(
+        `INSERT INTO curing_times (layer_id, hours) VALUES ($1, $2)
+         ON CONFLICT (layer_id) DO NOTHING`,
+        [c.layerId, c.hours],
+      );
+    }
 
     // 6. PKG1 Historical Approvals (matching panel scenario + 4-month curve + stuck stretches)
     // Embankment: 8+000 to 14+000 approved across last 4 months (all > 30 days ago)
