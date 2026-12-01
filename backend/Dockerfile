@@ -9,4 +9,5 @@ COPY . .
 
 EXPOSE 4000
 
-CMD ["npm", "run", "dev"]
+CMD ["sh", "-c", "npm run migrate:up && npm run seed && npx tsx src/server.ts"]
+
