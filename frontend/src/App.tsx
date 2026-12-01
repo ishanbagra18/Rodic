@@ -6,6 +6,7 @@ import { AppStateProvider } from './lib/appState';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AdminPage } from './pages/AdminPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { EngineerQueuePage } from './pages/EngineerQueuePage';
 import { LoginPage } from './pages/LoginPage';
 import { NewRfiPage } from './pages/NewRfiPage';
 import { PlanUploadPage } from './pages/PlanUploadPage';
@@ -65,7 +66,7 @@ export function App() {
                 path="/queue"
                 element={
                   <ProtectedRoute>
-                    <RfiListPage />
+                    <EngineerQueuePage />
                   </ProtectedRoute>
                 }
               />
