@@ -1,0 +1,52 @@
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import pinoHttp from 'pino-http';
+import { env } from './config/env';
+import { logger } from './config/logger';
+import { pool } from './db/pool';
+import { errorHandler } from './middleware/errorHandler';
+import authRoutes from './routes/authRoutes';
+import layerRoutes from './routes/layerRoutes';
+import packageRoutes from './routes/packageRoutes';
+import userRoutes from './routes/userRoutes';
+
+export function createApp(): express.Express {
+  const app = express();
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CORS_ORIGIN,
+      credentials: true,
+    }),
+  );
+  app.use(express.json({ limit: '2mb' }));
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: env.NODE_ENV !== 'test',
+    }),
+  );
+
+  const healthHandler: express.RequestHandler = async (_req, res, next) => {
+    try {
+      await pool.query('SELECT 1');
+      res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  app.get('/health', healthHandler);
+  app.get('/api/v1/health', healthHandler);
+
+  app.use('/api/v1/auth', authRoutes);
+  app.use('/api/v1/packages', packageRoutes);
+  app.use('/api/v1/layers', layerRoutes);
+  app.use('/api/v1/users', userRoutes);
+
+  app.use(errorHandler);
+
+  return app;
+}

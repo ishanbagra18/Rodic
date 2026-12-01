@@ -1,0 +1,1 @@
+CREATE DATABASE rfi_test;
