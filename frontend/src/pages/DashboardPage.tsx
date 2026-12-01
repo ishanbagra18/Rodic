@@ -15,7 +15,7 @@ import {
 } from 'recharts';
 import { StatusBadge } from '../components/StatusBadge';
 import { StripLayer, StripSegment, StripView } from '../components/StripView';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getToken } from '../lib/api';
 import { useAppState } from '../lib/appState';
 import { formatIST, formatRange, formatRfiNo } from '../lib/chainage';
 import { exportStripAsPng } from '../lib/exportPng';
@@ -175,6 +175,30 @@ export function DashboardPage() {
               </button>
             )}
           </div>
+          {pkgId !== null && (
+            <button
+              type="button"
+              onClick={async () => {
+                const base = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                const qs = asOnDate ? `?weekEnding=${asOnDate}` : '';
+                const res = await fetch(`${base}/packages/${pkgId}/reports/weekly${qs}`, {
+                  headers: { Authorization: `Bearer ${getToken() ?? ''}` },
+                });
+                if (!res.ok) return;
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${pkgInfo?.code ?? 'PKG'}-weekly-${asOnDate || 'report'}.pdf`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-accent hover:bg-accent-hover text-accent-text text-[12px] font-semibold"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download Weekly Report</span>
+            </button>
+          )}
         </div>
       </div>
 

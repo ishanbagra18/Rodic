@@ -2,11 +2,14 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { openApiSpec } from './config/openapi';
 import { pool } from './db/pool';
 import { errorHandler } from './middleware/errorHandler';
 import attachmentRoutes from './routes/attachmentRoutes';
+import auditRoutes from './routes/auditRoutes';
 import authRoutes from './routes/authRoutes';
 import devRoutes from './routes/devRoutes';
 import eventsRoutes from './routes/eventsRoutes';
@@ -55,6 +58,17 @@ export function createApp(): express.Express {
   app.use('/api/v1', attachmentRoutes);
   app.use('/api/v1/notifications', notificationRoutes);
   app.use('/api/v1/events', eventsRoutes);
+  app.use('/api/v1/audit', auditRoutes);
+  app.get('/api/docs.json', (_req, res) => res.json(openApiSpec));
+  app.use(
+    '/api/docs',
+    (_req, res, next) => {
+      res.removeHeader('Content-Security-Policy');
+      next();
+    },
+    swaggerUi.serve,
+    swaggerUi.setup(openApiSpec),
+  );
 
   app.use(errorHandler);
 

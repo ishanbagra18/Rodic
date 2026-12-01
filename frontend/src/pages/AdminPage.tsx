@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, apiFetch } from '../lib/api';
-import { formatRange } from '../lib/chainage';
+import { ApiError, apiFetch, getToken } from '../lib/api';
+import { formatIST, formatRange } from '../lib/chainage';
 import { LayerItem, PackageItem } from './RfiListPage';
 
 interface UserRow {
@@ -58,6 +58,39 @@ export function AdminPage() {
   const [selectedEngIds, setSelectedEngIds] = useState<number[]>([]);
   const [targetClockIso, setTargetClockIso] = useState('');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  // B7 Audit Log Viewer state
+  const [auditUserId, setAuditUserId] = useState('');
+  const [auditEntity, setAuditEntity] = useState('');
+  const [auditRfiNo, setAuditRfiNo] = useState('');
+  const [auditFrom, setAuditFrom] = useState('');
+  const [auditTo, setAuditTo] = useState('');
+
+  const auditQuery = useQuery({
+    queryKey: ['admin-audit', auditUserId, auditEntity, auditRfiNo, auditFrom, auditTo],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (auditUserId) params.set('userId', auditUserId);
+      if (auditEntity) params.set('entity', auditEntity);
+      if (auditRfiNo) params.set('rfiNo', auditRfiNo);
+      if (auditFrom) params.set('from', auditFrom);
+      if (auditTo) params.set('to', auditTo);
+      const qs = params.toString();
+      return apiFetch<{
+        entries: {
+          id: string;
+          actor_name: string | null;
+          actor_role: string | null;
+          entity: string;
+          entity_id: number;
+          action: string;
+          old_value: Record<string, unknown> | null;
+          new_value: Record<string, unknown> | null;
+          at: string;
+        }[];
+      }>(`/audit${qs ? `?${qs}` : ''}`);
+    },
+  });
 
   const devClockQuery = useQuery({
     queryKey: ['dev-clock'],
@@ -556,6 +589,128 @@ export function AdminPage() {
               </button>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* B7: Immutable Audit Log Viewer */}
+      <div className="bg-surface border border-line-subtle rounded-md p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[15px] font-semibold text-ink-primary">
+              Immutable Audit Log Viewer
+            </h2>
+            <p className="text-[12px] text-ink-muted">
+              Read-only trail of all RFI, plan, and system mutations.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const params = new URLSearchParams({ format: 'csv' });
+              if (auditUserId) params.set('userId', auditUserId);
+              if (auditEntity) params.set('entity', auditEntity);
+              if (auditRfiNo) params.set('rfiNo', auditRfiNo);
+              if (auditFrom) params.set('from', auditFrom);
+              if (auditTo) params.set('to', auditTo);
+              const base = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+              const res = await fetch(`${base}/audit?${params.toString()}`, {
+                headers: { Authorization: `Bearer ${getToken() ?? ''}` },
+              });
+              if (!res.ok) return;
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'audit-log.csv';
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="px-3 py-1.5 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] font-medium text-ink-primary"
+          >
+            Export Audit CSV
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <select
+            value={auditUserId}
+            onChange={(e) => setAuditUserId(e.target.value)}
+            className="rounded-sm border border-line-strong bg-elevated px-2.5 py-1.5 text-[12px]"
+          >
+            <option value="">All Users</option>
+            {usersQuery.data?.users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={auditEntity}
+            onChange={(e) => setAuditEntity(e.target.value)}
+            className="rounded-sm border border-line-strong bg-elevated px-2.5 py-1.5 text-[12px]"
+          >
+            <option value="">All Entities</option>
+            <option value="rfi">rfi</option>
+            <option value="monthly_plan">monthly_plan</option>
+            <option value="curing_time">curing_time</option>
+            <option value="user">user</option>
+          </select>
+          <input
+            type="text"
+            value={auditRfiNo}
+            onChange={(e) => setAuditRfiNo(e.target.value)}
+            placeholder="RFI No (e.g. PKG1-WMM)"
+            className="rounded-sm border border-line-strong bg-elevated px-2.5 py-1.5 text-[12px] font-mono"
+          />
+          <input
+            type="date"
+            value={auditFrom}
+            onChange={(e) => setAuditFrom(e.target.value)}
+            className="rounded-sm border border-line-strong bg-elevated px-2.5 py-1.5 text-[12px] font-mono"
+          />
+          <input
+            type="date"
+            value={auditTo}
+            onChange={(e) => setAuditTo(e.target.value)}
+            className="rounded-sm border border-line-strong bg-elevated px-2.5 py-1.5 text-[12px] font-mono"
+          />
+        </div>
+
+        <div className="overflow-x-auto max-h-[360px] overflow-y-auto border border-line-subtle rounded-sm">
+          <table className="cr-table">
+            <thead>
+              <tr>
+                <th>Time (IST)</th>
+                <th>Actor</th>
+                <th>Entity</th>
+                <th>Action</th>
+                <th>Old → New</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(auditQuery.data?.entries ?? []).map((e) => (
+                <tr key={e.id}>
+                  <td className="font-mono-num text-[11px] text-ink-muted whitespace-nowrap">
+                    {formatIST(e.at)}
+                  </td>
+                  <td className="text-[12px]">
+                    {e.actor_name ?? 'System'}{' '}
+                    {e.actor_role && (
+                      <span className="text-[10px] font-mono text-ink-muted">({e.actor_role})</span>
+                    )}
+                  </td>
+                  <td className="font-mono text-[11px]">
+                    {e.entity}#{e.entity_id}
+                  </td>
+                  <td className="font-mono font-semibold text-[11px]">{e.action}</td>
+                  <td className="font-mono text-[11px] text-ink-secondary max-w-[360px] truncate">
+                    {e.old_value ? JSON.stringify(e.old_value) : '—'} →{' '}
+                    {e.new_value ? JSON.stringify(e.new_value) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
