@@ -50,6 +50,18 @@ services:
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:4000/api/v1}
 
+  e2e:
+    build:
+      context: ./e2e
+      dockerfile: Dockerfile
+    profiles: ["e2e"]
+    depends_on:
+      - frontend
+      - backend
+    environment:
+      E2E_BASE_URL: http://frontend:5173
+      E2E_API_URL: http://backend:4000/api/v1
+
 volumes:
   pgdata:
   uploads_data:
