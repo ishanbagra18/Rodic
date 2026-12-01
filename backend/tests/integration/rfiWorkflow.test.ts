@@ -16,16 +16,15 @@ async function resetAndSeedTestDb() {
       DROP SCHEMA public CASCADE;
       CREATE SCHEMA public;
     `);
-    const migrationSql = fs.readFileSync(
-      path.resolve(__dirname, '../../migrations/001_initial_schema.sql'),
-      'utf8',
-    );
-    await client.query(migrationSql);
-    const migration2Sql = fs.readFileSync(
-      path.resolve(__dirname, '../../migrations/002_curing_times.sql'),
-      'utf8',
-    );
-    await client.query(migration2Sql);
+    const migrationsDir = path.resolve(__dirname, '../../migrations');
+    const files = fs
+      .readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+    for (const f of files) {
+      const sql = fs.readFileSync(path.join(migrationsDir, f), 'utf8');
+      await client.query(sql);
+    }
   } finally {
     client.release();
   }

@@ -13,8 +13,10 @@ import { writeAudit } from '../repositories/auditRepo';
 import * as layerRepo from '../repositories/layerRepo';
 import * as rfiRepo from '../repositories/rfiRepo';
 import { assertPackageAccess } from './accessService';
+import { createNotification, notifyPackageEngineers } from './notificationService';
 import { AuthUser } from '../types/express';
 import { AppError } from '../utils/errors';
+import { emitRfiChanged } from '../utils/eventBus';
 
 function layerShortCode(name: string): string {
   const upper = name.trim().toUpperCase();
@@ -318,7 +320,21 @@ export async function submitRfi(user: AuthUser, rfiId: number, version: number) 
       at: currentNow,
     });
 
+    await notifyPackageEngineers(
+      existing.package_id,
+      {
+        rfiId,
+        kind: 'RFI_SUBMITTED',
+        title: `${existing.rfi_no} submitted`,
+        body: `${existing.layer_name} (${formatInterval({ startM: existing.start_m, endM: existing.end_m })}) awaiting schedule.`,
+      },
+      client,
+    );
+
     return (await rfiRepo.findRfiById(rfiId, client))!;
+  }).then((res) => {
+    emitRfiChanged({ rfiId: res.id, packageId: res.package_id, status: res.status });
+    return res;
   });
 }
 
@@ -360,7 +376,21 @@ export async function scheduleRfi(
       at: currentNow,
     });
 
+    await createNotification(
+      {
+        userId: existing.contractor_id,
+        rfiId,
+        kind: 'RFI_SCHEDULED',
+        title: `${existing.rfi_no} scheduled`,
+        body: `Inspection scheduled for ${formatIST(scheduledFor)}.`,
+      },
+      client,
+    );
+
     return (await rfiRepo.findRfiById(rfiId, client))!;
+  }).then((res) => {
+    emitRfiChanged({ rfiId: res.id, packageId: res.package_id, status: res.status });
+    return res;
   });
 }
 
@@ -457,7 +487,21 @@ export async function approveRfi(user: AuthUser, rfiId: number, version: number)
       at: currentNow,
     });
 
+    await createNotification(
+      {
+        userId: existing.contractor_id,
+        rfiId,
+        kind: 'RFI_APPROVED',
+        title: `${existing.rfi_no} approved`,
+        body: `${existing.layer_name} (${formatInterval({ startM: existing.start_m, endM: existing.end_m })}) approved.`,
+      },
+      client,
+    );
+
     return (await rfiRepo.findRfiById(rfiId, client))!;
+  }).then((res) => {
+    emitRfiChanged({ rfiId: res.id, packageId: res.package_id, status: res.status });
+    return res;
   });
 }
 
@@ -499,7 +543,21 @@ export async function rejectRfi(
       at: currentNow,
     });
 
+    await createNotification(
+      {
+        userId: existing.contractor_id,
+        rfiId,
+        kind: 'RFI_REJECTED',
+        title: `${existing.rfi_no} returned`,
+        body: rejectionReason,
+      },
+      client,
+    );
+
     return (await rfiRepo.findRfiById(rfiId, client))!;
+  }).then((res) => {
+    emitRfiChanged({ rfiId: res.id, packageId: res.package_id, status: res.status });
+    return res;
   });
 }
 
@@ -622,10 +680,28 @@ export async function partlyApproveRfi(
       at: currentNow,
     });
 
+    await createNotification(
+      {
+        userId: existing.contractor_id,
+        rfiId,
+        kind: 'RFI_PARTLY_APPROVED',
+        title: `${existing.rfi_no} partly approved`,
+        body: `Approved ${formatInterval({ startM: input.approvedStartM, endM: input.approvedEndM })}; remainder returned as Draft.`,
+      },
+      client,
+    );
+
     return {
       rfi: (await rfiRepo.findRfiById(rfiId, client))!,
       createdRevisions,
     };
+  }).then((res) => {
+    emitRfiChanged({
+      rfiId: res.rfi.id,
+      packageId: res.rfi.package_id,
+      status: res.rfi.status,
+    });
+    return res;
   });
 }
 

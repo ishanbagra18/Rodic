@@ -34,6 +34,9 @@ services:
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       DEV_CLOCK: ${DEV_CLOCK:-true}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
     command: ["sh", "-c", "npm run migrate:up && npm run seed && npm run dev"]
 
   frontend:
@@ -49,4 +52,5 @@ services:
 
 volumes:
   pgdata:
+  uploads_data:
 

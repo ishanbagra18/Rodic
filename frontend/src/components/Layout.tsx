@@ -24,9 +24,10 @@ import {
   X,
 } from 'lucide-react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getToken } from '../lib/api';
 import { useAppState } from '../lib/appState';
 import { useAuth } from '../lib/auth';
+import { formatIST } from '../lib/chainage';
 import { CommandPalette } from './CommandPalette';
 import { ShortcutsModal } from './ShortcutsModal';
 
@@ -72,6 +73,60 @@ export function Layout({ children }: { children: React.ReactNode }) {
     });
     await queryClient.invalidateQueries({ queryKey: ['dev-clock'] });
   };
+
+  // B8: In-app notifications
+  const notifQuery = useQuery({
+    queryKey: ['notifications'],
+    queryFn: () =>
+      apiFetch<{
+        notifications: {
+          id: number;
+          rfi_id: number | null;
+          title: string;
+          body: string;
+          read_at: string | null;
+          created_at: string;
+        }[];
+        unreadCount: number;
+      }>('/notifications'),
+    enabled: Boolean(user),
+    refetchInterval: 30_000,
+  });
+
+  const markAllRead = async () => {
+    await apiFetch('/notifications/mark-all-read', { method: 'POST' });
+    await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+  };
+
+  // B9: Live SSE updates
+  useEffect(() => {
+    const token = getToken();
+    if (!user || !token) return;
+    const base = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+    const es = new EventSource(`${base}/events?token=${encodeURIComponent(token)}`);
+    const onRfiChanged = (ev: MessageEvent) => {
+      try {
+        const data = JSON.parse(ev.data) as { rfiId?: number };
+        void queryClient.invalidateQueries({ queryKey: ['rfis'] });
+        void queryClient.invalidateQueries({ queryKey: ['queue-rfis'] });
+        void queryClient.invalidateQueries({ queryKey: ['progress'] });
+        void queryClient.invalidateQueries({ queryKey: ['strip'] });
+        void queryClient.invalidateQueries({ queryKey: ['plan-vs-actual'] });
+        void queryClient.invalidateQueries({ queryKey: ['stuck'] });
+        void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+        if (data.rfiId) {
+          void queryClient.invalidateQueries({ queryKey: ['rfi', String(data.rfiId)] });
+        }
+      } catch {
+        // ignore parse error
+      }
+    };
+    es.addEventListener('rfi_changed', onRfiChanged);
+    return () => {
+      es.removeEventListener('rfi_changed', onRfiChanged);
+      es.close();
+    };
+  }, [user, queryClient]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -388,28 +443,64 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </kbd>
             </button>
 
-            {/* Notifications Bell (placeholder wired to B8 in Phase 7) */}
+            {/* Notifications Bell (B8) */}
             <Popover.Root>
               <Popover.Trigger asChild>
                 <button
                   type="button"
                   aria-label="Notifications"
-                  className="p-1.5 rounded-sm border border-line-subtle bg-elevated hover:bg-muted text-ink-secondary"
+                  className="relative p-1.5 rounded-sm border border-line-subtle bg-elevated hover:bg-muted text-ink-secondary"
                 >
                   <Bell className="w-4 h-4" />
+                  {(notifQuery.data?.unreadCount ?? 0) > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-accent text-accent-text text-[10px] font-mono font-bold flex items-center justify-center">
+                      {notifQuery.data!.unreadCount}
+                    </span>
+                  )}
                 </button>
               </Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content
                   align="end"
                   sideOffset={6}
-                  className="z-50 w-[300px] rounded-md border border-line-strong bg-elevated p-3 shadow-[var(--shadow-overlay)]"
+                  className="z-50 w-[320px] rounded-md border border-line-strong bg-elevated p-3 shadow-[var(--shadow-overlay)]"
                 >
-                  <div className="text-[12px] font-semibold uppercase tracking-wider text-ink-muted pb-2 border-b border-line-subtle">
-                    Notifications
+                  <div className="flex items-center justify-between pb-2 border-b border-line-subtle">
+                    <span className="text-[12px] font-semibold uppercase tracking-wider text-ink-muted">
+                      Notifications
+                    </span>
+                    {(notifQuery.data?.unreadCount ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void markAllRead()}
+                        className="text-[11px] text-accent-fg hover:underline font-medium"
+                      >
+                        Mark all read
+                      </button>
+                    )}
                   </div>
-                  <div className="py-5 text-center text-[13px] text-ink-muted">
-                    No new notifications.
+                  <div className="max-h-[300px] overflow-y-auto divide-y divide-line-subtle">
+                    {(notifQuery.data?.notifications ?? []).length === 0 ? (
+                      <div className="py-5 text-center text-[13px] text-ink-muted">
+                        No notifications yet.
+                      </div>
+                    ) : (
+                      notifQuery.data!.notifications.map((n) => (
+                        <Link
+                          key={n.id}
+                          to={n.rfi_id ? `/rfis/${n.rfi_id}` : '/rfis'}
+                          className={`block py-2 px-1 text-[12px] hover:bg-muted rounded-sm ${
+                            n.read_at ? 'opacity-70' : 'font-medium'
+                          }`}
+                        >
+                          <div className="text-ink-primary">{n.title}</div>
+                          <div className="text-ink-secondary truncate">{n.body}</div>
+                          <div className="text-[10px] font-mono text-ink-muted mt-0.5">
+                            {formatIST(n.created_at)}
+                          </div>
+                        </Link>
+                      ))
+                    )}
                   </div>
                 </Popover.Content>
               </Popover.Portal>

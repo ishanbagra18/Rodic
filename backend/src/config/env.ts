@@ -18,6 +18,7 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  UPLOAD_DIR: z.string().min(1).default('/app/uploads'),
 });
 
 const parsed = envSchema.safeParse(process.env);

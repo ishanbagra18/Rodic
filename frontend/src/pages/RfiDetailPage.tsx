@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, GitBranch, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AttachmentsPanel } from '../components/AttachmentsPanel';
 import { MiniStrip } from '../components/MiniStrip';
 import { StatusBadge } from '../components/StatusBadge';
 import { ApiError, apiFetch } from '../lib/api';
@@ -849,6 +850,16 @@ export function RfiDetailPage() {
               />
             </div>
           )}
+
+          {/* Attachments Gallery & Upload (B5) */}
+          <AttachmentsPanel
+            rfiId={rfi.id}
+            canUpload={
+              (user?.role === 'CONTRACTOR' && (rfi.status === 'DRAFT' || rfi.status === 'SUBMITTED')) ||
+              (user?.role === 'ENGINEER' && (rfi.status === 'SCHEDULED' || rfi.status === 'INSPECTED'))
+            }
+            stage={user?.role === 'ENGINEER' ? 'INSPECTION' : 'SUBMISSION'}
+          />
         </div>
 
         {/* Right Column: Road Position, Revision Tree, Audit Timeline */}
