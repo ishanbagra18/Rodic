@@ -230,26 +230,24 @@ export function LoginPage() {
             </button>
           </form>
 
-          {import.meta.env.DEV && (
-            <div className="mt-6 pt-5 border-t border-line-subtle">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-2.5">
-                Dev Quick Login (password123)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {DEMO_USERS.map((u) => (
-                  <button
-                    key={u.email}
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => void handleLogin(u.email, 'password123')}
-                    className="px-2.5 py-1 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] text-ink-primary font-medium transition-colors"
-                  >
-                    {u.label}
-                  </button>
-                ))}
-              </div>
+          <div className="mt-6 pt-5 border-t border-line-subtle">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-2.5">
+              Quick Login (password123)
             </div>
-          )}
+            <div className="flex flex-wrap gap-1.5">
+              {DEMO_USERS.map((u) => (
+                <button
+                  key={u.email}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleLogin(u.email, 'password123')}
+                  className="px-2.5 py-1 rounded-sm border border-line-strong bg-elevated hover:bg-muted text-[12px] text-ink-primary font-medium transition-colors"
+                >
+                  {u.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </div>
