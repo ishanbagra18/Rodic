@@ -2,6 +2,7 @@ import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { AppStateProvider } from './lib/appState';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AdminPage } from './pages/AdminPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -23,7 +24,11 @@ const queryClient = new QueryClient({
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center text-sm">Loading...</div>;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-canvas text-[13px] text-ink-muted">
+        Loading workspace...
+      </div>
+    );
   }
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -43,60 +48,70 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/" element={<HomeRedirect />} />
-            <Route
-              path="/rfis"
-              element={
-                <ProtectedRoute>
-                  <RfiListPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/rfis/new"
-              element={
-                <ProtectedRoute>
-                  <NewRfiPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/rfis/:id"
-              element={
-                <ProtectedRoute>
-                  <RfiDetailPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <DashboardPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/plans"
-              element={
-                <ProtectedRoute>
-                  <PlanUploadPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <ProtectedRoute>
-                  <AdminPage />
-                </ProtectedRoute>
-              }
-            />
-          </Routes>
-        </BrowserRouter>
+        <AppStateProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/" element={<HomeRedirect />} />
+              <Route
+                path="/rfis"
+                element={
+                  <ProtectedRoute>
+                    <RfiListPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/queue"
+                element={
+                  <ProtectedRoute>
+                    <RfiListPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/rfis/new"
+                element={
+                  <ProtectedRoute>
+                    <NewRfiPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/rfis/:id"
+                element={
+                  <ProtectedRoute>
+                    <RfiDetailPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <DashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/plans"
+                element={
+                  <ProtectedRoute>
+                    <PlanUploadPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute>
+                    <AdminPage />
+                  </ProtectedRoute>
+                }
+              />
+            </Routes>
+          </BrowserRouter>
+        </AppStateProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

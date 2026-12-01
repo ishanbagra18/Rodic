@@ -1,0 +1,160 @@
+/* Design Tokens — Site Control Room Aesthetic
+ * Warm-grey neutral base (light & dark), single highway signage amber accent (#E8A317),
+ * muted WCAG AA status colours, 4-6px radii, 1px borders, minimal shadows.
+ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: #f2f1ed;
+  --bg-surface: #faf9f6;
+  --bg-elevated: #ffffff;
+  --bg-muted: #e9e7e0;
+  --bg-hover: #e3e0d7;
+  --bg-sidebar: #1c1b18;
+  --bg-sidebar-hover: #2a2924;
+  --bg-sidebar-active: #34322c;
+
+  /* Borders */
+  --border-subtle: #dedbd2;
+  --border-strong: #c5c1b6;
+  --border-sidebar: #302e28;
+
+  /* Text */
+  --text-primary: #1a1916;
+  --text-secondary: #525048;
+  --text-muted: #726f66;
+  --text-sidebar: #e5e2d9;
+  --text-sidebar-muted: #9e9a8f;
+
+  /* Accent: Highway signage amber */
+  --accent: #e8a317;
+  --accent-hover: #d18f0c;
+  --accent-subtle: #fef3d6;
+  --accent-text: #1a1405;
+  --accent-fg: #9a6700;
+
+  /* Status (WCAG AA on respective backgrounds) */
+  --status-approved-fg: #14532d;
+  --status-approved-bg: #dcfce7;
+  --status-approved-border: #86efac;
+  --status-approved-fill: #1b6b3a;
+
+  --status-inspection-fg: #78350f;
+  --status-inspection-bg: #fef3c7;
+  --status-inspection-border: #fcd34d;
+  --status-inspection-fill: #d97706;
+
+  --status-rejected-fg: #7f1d1d;
+  --status-rejected-bg: #fee2e2;
+  --status-rejected-border: #fca5a5;
+  --status-rejected-fill: #b91c1c;
+
+  --status-notstarted-fg: #44423c;
+  --status-notstarted-bg: #e7e5de;
+  --status-notstarted-border: #cfccc2;
+  --status-notstarted-fill: #d6d3cb;
+
+  --status-curing-fg: #1e3a5f;
+  --status-curing-bg: #dbeafe;
+  --status-curing-border: #93c5fd;
+  --status-curing-fill: #47688a;
+
+  /* Typography */
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Radii & Shadows */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --shadow-sm: 0 1px 2px rgba(26, 25, 22, 0.06);
+  --shadow-overlay: 0 8px 24px rgba(26, 25, 22, 0.14);
+
+  /* Focus */
+  --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: #131311;
+  --bg-surface: #1b1b18;
+  --bg-elevated: #22221e;
+  --bg-muted: #282823;
+  --bg-hover: #30302a;
+  --bg-sidebar: #10100e;
+  --bg-sidebar-hover: #1e1e1a;
+  --bg-sidebar-active: #2a2923;
+
+  --border-subtle: #2f2f29;
+  --border-strong: #44433b;
+  --border-sidebar: #252420;
+
+  --text-primary: #f0eee7;
+  --text-secondary: #b0aca2;
+  --text-muted: #858177;
+  --text-sidebar: #ece9e0;
+  --text-sidebar-muted: #8c887d;
+
+  --accent: #e8a317;
+  --accent-hover: #f2b435;
+  --accent-subtle: rgba(232, 163, 23, 0.16);
+  --accent-text: #161104;
+  --accent-fg: #f3b83a;
+
+  --status-approved-fg: #86efac;
+  --status-approved-bg: #12311f;
+  --status-approved-border: #1e5635;
+  --status-approved-fill: #228b4d;
+
+  --status-inspection-fg: #fcd34d;
+  --status-inspection-bg: #332409;
+  --status-inspection-border: #61440d;
+  --status-inspection-fill: #d98218;
+
+  --status-rejected-fg: #fca5a5;
+  --status-rejected-bg: #361515;
+  --status-rejected-border: #682525;
+  --status-rejected-fill: #c53030;
+
+  --status-notstarted-fg: #b0aca2;
+  --status-notstarted-bg: #262621;
+  --status-notstarted-border: #3a3932;
+  --status-notstarted-fill: #3e3d36;
+
+  --status-curing-fg: #93c5fd;
+  --status-curing-bg: #162538;
+  --status-curing-border: #28466b;
+  --status-curing-fill: #4e7399;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* Density tokens */
+[data-density='compact'] {
+  --row-height: 36px;
+  --cell-px: 10px;
+  --cell-py: 6px;
+  --panel-pad: 14px;
+}
+
+[data-density='comfortable'] {
+  --row-height: 44px;
+  --cell-px: 14px;
+  --cell-py: 10px;
+  --panel-pad: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
