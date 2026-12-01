@@ -62,7 +62,7 @@ export function createApp(): express.Express {
   app.get('/api/docs.json', (_req, res) => res.json(openApiSpec));
   app.use(
     '/api/docs',
-    (_req, res, next) => {
+    (_req: express.Request, res: express.Response, next: express.NextFunction) => {
       res.removeHeader('Content-Security-Policy');
       next();
     },

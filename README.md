@@ -13,6 +13,7 @@ docker compose up --build
 This starts PostgreSQL 16 (creating both `rfi_dev` and `rfi_test`), runs SQL migrations and idempotent seed data, and launches:
 - **Web App:** http://localhost:5173
 - **API:** http://localhost:4000/api/v1 (health: http://localhost:4000/api/v1/health)
+- **API Docs (Swagger UI):** http://localhost:4000/api/docs
 
 ### Seeded Accounts (password: `password123`)
 | Role | Email | Scope |
@@ -38,6 +39,14 @@ docker compose run --rm backend npm test
 Run unit tests only (no DB required):
 ```bash
 cd backend && npm run test:unit
+```
+Run Playwright end-to-end tests:
+```bash
+docker compose run --rm e2e
+```
+Reset demo data to initial panel state:
+```bash
+docker compose exec backend npm run seed:reset
 ```
 
 ---
@@ -155,5 +164,20 @@ See [docs/ASSUMPTIONS.md](./docs/ASSUMPTIONS.md) for all design assumptions.
 5. Open **Progress Dashboard** → `PKG1`:
    - **WMM km done** displays **`0.300 km`**.
    - Strip view shows green on `10+000 – 10+300` and red on `10+300 – 10+500`.
-6. **Concurrency demo:** Open an `INSPECTED` RFI in two browser tabs (logged in as `eng1@demo.com` and `eng2@demo.com`) and click **Approve Full Stretch** simultaneously.
-   - **Result:** One succeeds (`200`); the other sees a clear `409` modal: *"This RFI was already approved by Eng. R. Sharma at ... IST. Please refresh."*
+6. **Concurrency demo:** Open an `INSPECTED` RFI in two browser tabs (logged in as `eng1@demo.com` and `eng2@demo.com`) and click **Approve Full (A)** simultaneously.
+   - **Result:** One succeeds (`200`), and live SSE updates refresh the second browser; if both clicked before refresh, the second sees a `409` modal: *"Already approved by Eng. R. Sharma at ... IST"* with a **Refresh RFI** button.
+7. **Variant A Curing Time & Dev Clock:** Approve `GSB` on `11+000`–`11+500`, then try submitting `WMM` immediately → refused with *"cures at … IST"*. In **Admin → Dev Clock**, click **+24h** (or **+48h**) — a *"Simulated time"* banner appears across the app — then resubmit `WMM` successfully.
+8. **Exports & Reports:** On **Progress Dashboard**, pick an **As on** date, click **Export PNG** (2× strip image) or **Download Weekly Report** (PDF); on **RFI Register**, click **Export Excel** (`.xlsx`).
+
+---
+
+## 10. Extra Features & Deployment
+
+- **As-on Date (`?asOn=YYYY-MM-DD`):** Historical snapshot of km done, strip view, and plan-vs-actual.
+- **Weekly Progress PDF (`GET /api/v1/packages/:id/reports/weekly`):** Vector strip diagram, weekly delta, plan-vs-actual, stuck/overdue items, and weekly decisions.
+- **PNG & Excel Exports:** 2× PNG strip export and filtered `.xlsx` RFI register.
+- **Attachments (`sharp` + Docker volume):** Photo/PDF uploads on RFIs with thumbnail generation and lightbox viewer.
+- **Notifications & Live SSE:** In-app bell notifications and automatic TanStack Query refresh via `/api/v1/events`.
+- **Admin Audit Viewer & OpenAPI:** Filterable audit log with CSV export and Swagger UI at `/api/docs`.
+- **Hosted Demo (`render.yaml`):** Blueprint for deploying Postgres 16, Node backend, and static React frontend on Render (`DEV_CLOCK=false` in production).
+
