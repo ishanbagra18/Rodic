@@ -95,7 +95,7 @@ export function NewRfiPage() {
   const stripQuery = useQuery({
     queryKey: ['strip', packageId],
     queryFn: () =>
-      apiFetch<{ layers: StripLayerResp[] }>(`/progress/packages/${packageId}/strip`),
+      apiFetch<{ strip: StripLayerResp[] }>(`/packages/${packageId}/strip`),
     enabled: Boolean(packageId),
   });
 
@@ -135,10 +135,10 @@ export function NewRfiPage() {
 
   // Live layer-check preview against the lower layer's approved stretches
   const livePreview = useMemo(() => {
-    if (parsedRange.error || !lowerLayer || !stripQuery.data?.layers) {
+    if (parsedRange.error || !lowerLayer || !stripQuery.data?.strip) {
       return null;
     }
-    const lowerStrip = stripQuery.data.layers.find((l) => l.layerId === lowerLayer.id);
+    const lowerStrip = stripQuery.data.strip.find((l) => l.layerId === lowerLayer.id);
     if (!lowerStrip) return null;
     const approved = lowerStrip.segments
       .filter((s) => s.status === 'APPROVED')

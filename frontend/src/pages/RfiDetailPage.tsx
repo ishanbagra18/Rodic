@@ -88,7 +88,7 @@ export function RfiDetailPage() {
   const stripQuery = useQuery({
     queryKey: ['strip', rfi?.package_id],
     queryFn: () =>
-      apiFetch<{ layers: StripLayerResp[] }>(`/progress/packages/${rfi!.package_id}/strip`),
+      apiFetch<{ strip: StripLayerResp[] }>(`/packages/${rfi!.package_id}/strip`),
     enabled: Boolean(rfi?.package_id),
   });
 
@@ -210,8 +210,8 @@ export function RfiDetailPage() {
 
   // Layer below segments for "Position on road"
   const lowerLayerStrip = useMemo(() => {
-    if (!rfi || !stripQuery.data?.layers) return null;
-    const layers = [...stripQuery.data.layers].sort((a, b) => a.seq - b.seq);
+    if (!rfi || !stripQuery.data?.strip) return null;
+    const layers = [...stripQuery.data.strip].sort((a, b) => a.seq - b.seq);
     const idx = layers.findIndex((l) => l.layerId === rfi.layer_id);
     if (idx <= 0) return null;
     return layers[idx - 1];
