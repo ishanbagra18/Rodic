@@ -10,23 +10,47 @@ Approved stretches (`approved_stretches`) are the **single source of truth** for
 
 ## Table of Contents
 
-1. [Tech Stack](#1-tech-stack)
-2. [Quick Start (Docker Compose)](#2-quick-start-docker-compose)
-3. [Environment Variables](#3-environment-variables)
-4. [Seeded Accounts](#4-seeded-accounts)
-5. [UI & Product Features](#5-ui--product-features)
-6. [Extra Features (Part B)](#6-extra-features-part-b)
-7. [API Reference & OpenAPI](#7-api-reference--openapi)
-8. [Architecture & Folder Structure](#8-architecture--folder-structure)
-9. [Data Model, Algorithms & Concurrency](#9-data-model-algorithms--concurrency)
-10. [Assigned Variant: A — Curing Time](#10-assigned-variant-a--curing-time)
-11. [Testing & CI](#11-testing--ci)
-12. [Deployment (Render + Vercel)](#12-deployment-render--vercel)
-13. [Panel Live Demo Script](#13-panel-live-demo-script)
+1. [Problem & Domain Rules](#1-problem--domain-rules)
+2. [Tech Stack](#2-tech-stack)
+3. [Quick Start (Docker Compose)](#3-quick-start-docker-compose)
+4. [Environment Variables](#4-environment-variables)
+5. [Seeded Accounts](#5-seeded-accounts)
+6. [UI & Product Features ("Site Control Room")](#6-ui--product-features-site-control-room)
+7. [Extra Features (Part B)](#7-extra-features-part-b)
+8. [API Reference & OpenAPI](#8-api-reference--openapi)
+9. [Backend Architecture & Request Lifecycle](#9-backend-architecture--request-lifecycle)
+10. [Database Schema, Constraints & Folder Structure](#10-database-schema-constraints--folder-structure)
+11. [Key Algorithms & Concurrency Strategy](#11-key-algorithms--concurrency-strategy)
+12. [Assigned Variant: A — Curing Time](#12-assigned-variant-a--curing-time)
+13. [Testing & CI](#13-testing--ci)
+14. [Deployment (Render + Vercel)](#14-deployment-render--vercel)
+15. [Panel Live Demo Script](#15-panel-live-demo-script)
 
 ---
 
-## 1. Tech Stack
+## 1. Problem & Domain Rules
+
+Highway pavement construction is strictly sequential from bottom to top:
+
+| Seq | Layer | Full Name | Prerequisite Layer | Default Curing Time (Variant A) |
+|---|---|---|---|---|
+| 1 | `Embankment` | Earthwork Embankment | None (Base layer) | 0 h |
+| 2 | `Subgrade` | Subgrade (CBR ≥ 8%) | Embankment | 0 h |
+| 3 | `GSB` | Granular Sub-Base | Subgrade | 24 h |
+| 4 | `WMM` | Wet Mix Macadam | GSB | 24 h |
+| 5 | `DBM` | Dense Bituminous Macadam | WMM | 72 h |
+| 6 | `BC` | Bituminous Concrete | DBM | 0 h |
+
+### Core Domain Guarantees
+- **Integer-metre chainage:** Road chainage `12+300` is parsed into `12300` (`INT` metres) in `backend/src/domain/chainage.ts` and `frontend/src/lib/chainage.ts`, eliminating floating-point rounding bugs.
+- **Half-open intervals `[start_m, end_m)`:** `10+000–10+500` (`[10000, 10500)`) and `10+500–10+700` (`[10500, 10700)`) touch at `10500` without overlapping (`int4range(start_m, end_m)`).
+- **Single source of truth (`approved_stretches`):** Every approval or partial approval writes to `approved_stretches`. All `kmDone` metrics, layer-below prerequisite checks, strip views, plan-vs-actual charts, and stuck-stretch alerts read exclusively from `approved_stretches`.
+- **RFI State Machine:** `DRAFT → SUBMITTED → SCHEDULED → INSPECTED → APPROVED | PARTLY_APPROVED | REJECTED`. Rejected RFIs can be resubmitted as a new `DRAFT` revision (`/R1`, `/R2`, …); partly approved RFIs automatically spawn 1 or 2 `DRAFT` revision rows for the unapproved remainder(s).
+- **IST Timezone:** All timestamps are stored as `timestamptz` (UTC in PostgreSQL) and formatted in `Asia/Kolkata` (`IST`) across API responses, audit logs, and UI displays.
+
+---
+
+## 2. Tech Stack
 
 | Layer | Technologies |
 |---|---|
@@ -38,7 +62,7 @@ Approved stretches (`approved_stretches`) are the **single source of truth** for
 
 ---
 
-## 2. Quick Start (Docker Compose)
+## 3. Quick Start (Docker Compose)
 
 ### Prerequisites
 - Docker Desktop (or Docker Engine + Compose v2)
@@ -67,7 +91,7 @@ docker compose exec backend npm run seed:reset
 
 ---
 
-## 3. Environment Variables
+## 4. Environment Variables
 
 See [.env.example](./.env.example) for defaults.
 
@@ -89,7 +113,7 @@ See [.env.example](./.env.example) for defaults.
 
 ---
 
-## 4. Seeded Accounts
+## 5. Seeded Accounts
 
 All seeded accounts use the password **`password123`**. Quick-login buttons for all 7 accounts are available on the Login page.
 
@@ -105,50 +129,50 @@ All seeded accounts use the password **`password123`**. Quick-login buttons for 
 
 ---
 
-## 5. UI & Product Features
+## 6. UI & Product Features ("Site Control Room")
 
-Designed with a **"Site Control Room"** aesthetic: warm-grey light and dark themes, **IBM Plex Sans** UI + **IBM Plex Mono** chainage/IDs/metrics, tabular numerals, highway signage amber (`#E8A317`) accent, and accessible status badges (colour + icon/pattern).
+Designed for highway engineers, contractors, and PMs: warm-grey light and dark themes (`frontend/src/styles/tokens.css`), **IBM Plex Sans** UI + **IBM Plex Mono** chainage/IDs/metrics (`tabular-nums`), highway signage amber (`#E8A317`) primary accent, and WCAG AA status colours paired with icons/patterns (`pattern-diagonal`, `pattern-dots`) so colour is never the sole indicator.
 
-- **App Shell & Navigation:**
+- **App Shell & Navigation (`Layout.tsx`, `appState.tsx`, `CommandPalette.tsx`, `ShortcutsModal.tsx`):**
   - Collapsible left sidebar grouped by **Work / Progress / Admin** with user, role, and company at the bottom.
   - Top bar with **Package Switcher** (`PKG1` / `PKG2`), breadcrumbs, **Notifications Bell**, **Compact / Comfortable** table density toggle, **Light / Dark** theme toggle, and `?` shortcuts modal.
   - **Command Palette (`Ctrl+K` / `⌘K` / `/`):** Search RFIs by number, jump to screens, switch packages, or toggle theme/density.
   - **Keyboard Shortcuts:** `N` (Raise RFI), `G` then `D` (Dashboard), `G` then `R` (RFI Register), `A` / `R` (Approve / Return on RFI Detail with confirmation).
-- **Login:** Split layout with a technical SVG road cross-section (Embankment → BC) and quick-login buttons.
-- **Progress Dashboard:**
+- **Login (`LoginPage.tsx`):** Split layout with a technical SVG road cross-section (Embankment → BC) and quick-login buttons for all 7 seeded accounts.
+- **Progress Dashboard (`DashboardPage.tsx`, `StripView.tsx`):**
   - Header with package info and **"As on"** date picker.
   - Dense **Layer Summary** table (`km done`, target km, completion bar, planned km, days-behind badge).
   - **Hero StripView:** Top chainage ruler (1 km major ticks, 100–500 m minor ticks), stacked layers (BC on top, Embankment at bottom), status patterns, mouse-wheel zoom, drag-to-pan, minimap brush, hover tooltip, right-side **Segment RFIs Drawer**, and **Export PNG**.
   - **Planned vs Actual Small Multiples:** Per-layer Recharts grid with dashed plan line, solid actual line, and shaded behind-schedule gap.
   - **Attention Panel:** *Stuck stretches (> 30 days)* and *Inspections overdue (> 48 h)* tables.
-- **RFI Register:** Saved view chips (*All*, *My open*, *Overdue >48 h*, *Returned to me*), multi-filter bar, **20 km location mini-bar** column, sortable headers, pagination, and **Export Excel**.
-- **Raise RFI Form:** `__+___` chainage input mask, stretch summary panel, and **live layer-below check** preview showing missing/uncured stretches before submission.
-- **RFI Detail:** Status stepper (`Draft → Submitted → Scheduled → Inspected → Decision`), road-position mini strip, clickable revision tree, IST-grouped audit timeline, sticky role-based action bar, **Partly Approve** dialog with synced range sliders, **Attachments** gallery + lightbox, and **409 Concurrent Modification** modal.
-- **Engineer Inspection Queue:** Grouped into *To Schedule*, *Scheduled*, and *To Decide* with 48-hour SLA countdown/overdue badges and one-click actions.
-- **Plan Upload (PM):** CSV upload, validation preview, and confirm.
-- **Admin:** User management, package/engineer assignments, layer order & curing-time configuration, **Dev Clock**, **Audit Log Viewer**, and **Demo Reset**.
+- **RFI Register (`RfiListPage.tsx`):** Saved view chips (*All*, *My open*, *Overdue >48 h*, *Returned to me*), multi-filter bar, **20 km location mini-bar** column, sortable headers, pagination, and **Export Excel**.
+- **Raise RFI Form (`NewRfiPage.tsx`):** `__+___` chainage input mask, stretch summary panel, and **live layer-below check** preview showing missing/uncured stretches before submission.
+- **RFI Detail (`RfiDetailPage.tsx`):** Status stepper (`Draft → Submitted → Scheduled → Inspected → Decision`), road-position mini strip, clickable revision tree, IST-grouped audit timeline, sticky role-based action bar, **Partly Approve** dialog with synced range sliders, **Attachments** gallery + lightbox (`AttachmentsPanel.tsx`), and **409 Concurrent Modification** modal.
+- **Engineer Inspection Queue (`EngineerQueuePage.tsx`):** Grouped into *To Schedule*, *Scheduled*, and *To Decide* with 48-hour SLA countdown/overdue badges and one-click actions.
+- **Plan Upload (`PlanUploadPage.tsx`):** CSV upload, validation preview, and confirm.
+- **Admin (`AdminPage.tsx`):** User management, package/engineer assignments, layer order & curing-time configuration, **Dev Clock**, **Audit Log Viewer**, and **Demo Reset**.
 
 ---
 
-## 6. Extra Features (Part B)
+## 7. Extra Features (Part B)
 
-- **B1 — Progress "As On" Past Date:** All progress endpoints (`/progress`, `/strip`, `/plan-vs-actual`) accept `?asOn=YYYY-MM-DD`, filtering `approved_stretches` by `approved_at <= asOn` (IST end-of-day) and reconstructing RFI statuses from lifecycle timestamps.
-- **B2 — Weekly Progress PDF:** `GET /api/v1/packages/:id/reports/weekly?weekEnding=YYYY-MM-DD` generates an A4 site report via `pdfkit` with title block, layer km done + weekly delta, vector strip diagram + legend, plan vs actual, stuck/overdue items, weekly decisions, and page-numbered footer.
-- **B3 — Strip View PNG Export:** Client-side 2× resolution PNG export including title, package, as-on date, and legend.
+- **B1 — Progress "As On" Past Date:** All progress endpoints (`/progress`, `/strip`, `/plan-vs-actual`) accept `?asOn=YYYY-MM-DD`, filtering `approved_stretches` by `approved_at <= asOn` (IST end-of-day) and reconstructing RFI statuses from lifecycle timestamps (`submitted_at`, `scheduled_at`, `inspected_at`, `decided_at`).
+- **B2 — Weekly Progress PDF:** `GET /api/v1/packages/:id/reports/weekly?weekEnding=YYYY-MM-DD` generates an A4 site report via `pdfkit` (`pdfReportService.ts`) with title block, layer km done + weekly delta, vector strip diagram + legend, plan vs actual, stuck/overdue items, weekly decisions, and page-numbered footer.
+- **B3 — Strip View PNG Export:** Client-side 2× resolution PNG export (`exportPng.ts`) resolving CSS variables and rendering title, package, as-on date, and legend.
 - **B4 — RFI Register Excel Export:** `GET /api/v1/rfis/export/excel` streams a formatted `.xlsx` workbook via `exceljs` with frozen header row, text-formatted chainages, and numeric lengths, respecting active filters.
-- **B5 — Attachments:** Upload photos (JPEG, PNG, WebP) or PDFs (max 10 MB) on RFIs/inspections. Images are normalized to WebP (`max 1920px`) with `400×300` thumbnails via `sharp`, stored on `uploads_data`, and served only after `assertPackageAccess`.
+- **B5 — Attachments:** Upload photos (JPEG, PNG, WebP) or PDFs (max 10 MB) on RFIs/inspections (`attachmentRoutes.ts`). Images are normalized to WebP (`max 1920px`) with `400×300` thumbnails via `sharp`, stored on `uploads_data`, and served only after `assertPackageAccess`.
 - **B6 — Dev Clock (Time Travel):** When `DEV_CLOCK=true`, Admins can shift/set/reset the server clock (`POST /api/v1/dev/clock`). A global *"Simulated time: ... IST"* banner appears across the app.
 - **B7 — Audit Log Viewer:** Read-only Admin viewer (`GET /api/v1/audit`) with user, entity, RFI number, and date-range filters, old → new diff view, and `?format=csv` export.
-- **B8 — In-App Notifications:** Database-backed `notifications` created on RFI submit, schedule, approve, partly-approve, and reject, surfaced in the top-bar Bell popover with unread count and **Mark all read**.
-- **B9 — Live Updates (SSE):** `GET /api/v1/events?token=...` streams `rfi_changed` events so open browsers automatically refresh via TanStack Query invalidation.
-- **B10 — OpenAPI / Swagger UI:** Spec at `/api/docs.json` and interactive Swagger UI at `/api/docs`.
-- **B11 — Demo Reset:** `npm run seed:reset` CLI script and Admin `POST /api/v1/dev/reset-demo` endpoint.
+- **B8 — In-App Notifications:** Database-backed `notifications` created on RFI submit, schedule, approve, partly-approve, and reject (`notificationService.ts`), surfaced in the top-bar Bell popover with unread count and **Mark all read**.
+- **B9 — Live Updates (SSE):** `GET /api/v1/events?token=...` streams `rfi_changed` events (`eventBus.ts`, `eventsRoutes.ts`) so open browsers automatically refresh via TanStack Query invalidation.
+- **B10 — OpenAPI / Swagger UI:** Spec at `/api/docs.json` (`openapi.ts`) and interactive Swagger UI at `/api/docs`.
+- **B11 — Demo Reset:** `npm run seed:reset` CLI script (`seedReset.ts`) and Admin `POST /api/v1/dev/reset-demo` endpoint.
 - **B12 — Playwright E2E + CI:** Multi-browser E2E suite in `e2e/` and GitHub Actions job in [.github/workflows/ci.yml](./.github/workflows/ci.yml).
 - **B13 — Hosted Deployment Config:** [render.yaml](./render.yaml) Blueprint and [frontend/vercel.json](./frontend/vercel.json) SPA rewrite config.
 
 ---
 
-## 7. API Reference & OpenAPI
+## 8. API Reference & OpenAPI
 
 Interactive documentation is served at **`/api/docs`** (JSON spec at `/api/docs.json`). All `/api/v1/*` routes except `/health` and `/auth/login` require `Authorization: Bearer <token>`.
 
@@ -189,15 +213,42 @@ Interactive documentation is served at **`/api/docs`** (JSON spec at `/api/docs.
 
 ---
 
-## 8. Architecture & Folder Structure
+## 9. Backend Architecture & Request Lifecycle
+
+The backend uses a strict layered architecture:
+
+1. **Routes (`backend/src/routes/`):** Attach `requireAuth` (JWT verification) and `requireRole(...)`.
+2. **Controllers (`backend/src/controllers/`):** Parse and validate request payloads with **Zod** schemas; map errors to `next(err)`.
+3. **Services (`backend/src/services/`):** Execute business rules inside `withTransaction(...)` (`BEGIN` / `COMMIT` / `ROLLBACK`), enforce row-level package access (`assertPackageAccess`), write immutable `audit_log` rows, write `notifications`, and emit SSE events (`emitRfiChanged`) after commit.
+4. **Repositories (`backend/src/repositories/`):** Execute parameterized SQL queries via `pg` (`pool.ts`).
+5. **Domain (`backend/src/domain/`):** Pure, DB-free TypeScript functions for interval math (`chainage.ts`), state transitions (`rfiStateMachine.ts`), strip slicing (`strip.ts`), plan interpolation (`planMath.ts`), and curing checks (`curing.ts`).
+
+---
+
+## 10. Database Schema, Constraints & Folder Structure
 
 ```mermaid
-flowchart LR
-  UI["React 18 + Vite + Tailwind + Radix\n(StripView SVG, Recharts, TanStack Query, SSE)"] -->|REST JSON + JWT + SSE| API["Express + TypeScript\n(Routes -> Controllers -> Services -> Repos)"]
-  API -->|Pure Domain Logic| DOM["domain/\nchainage.ts, rfiStateMachine.ts,\nstrip.ts, planMath.ts, curing.ts"]
-  API -->|pg + Raw SQL Transactions| DB[("PostgreSQL 16 + btree_gist\nExclusion Constraints & Immutable Audit")]
+erDiagram
+  companies ||--o{ users : employs
+  companies ||--o{ packages : contracts
+  packages ||--o{ package_engineers : assigns
+  users ||--o{ package_engineers : inspects
+  packages ||--o{ rfis : has
+  layers ||--o{ rfis : targets
+  layers ||--o| curing_times : requires
+  rfis ||--o{ approved_stretches : produces
+  rfis ||--o{ attachments : stores
+  users ||--o{ notifications : receives
+  packages ||--o{ monthly_plans : plans
+  layers ||--o{ monthly_plans : plans
 ```
 
+### Storage-Level Invariants (`btree_gist`)
+- **`approved_stretches_no_overlap`:** `EXCLUDE USING gist (package_id WITH =, layer_id WITH =, int4range(start_m, end_m) WITH &&)` — guarantees no two approvals can ever overlap on the same package and layer.
+- **`rfis_no_open_overlap`:** Same GiST exclusion constraint on `rfis` `WHERE (status IN ('SUBMITTED', 'SCHEDULED', 'INSPECTED'))` — `DRAFT` RFIs may overlap, but open/active RFIs cannot.
+- **Immutable `audit_log`:** A `BEFORE UPDATE OR DELETE` trigger raises an exception and `UPDATE, DELETE` are revoked from `PUBLIC`.
+
+### Folder Structure
 ```text
 .
 ├── backend/
@@ -235,38 +286,14 @@ flowchart LR
 
 ---
 
-## 9. Data Model, Algorithms & Concurrency
-
-```mermaid
-erDiagram
-  companies ||--o{ users : employs
-  companies ||--o{ packages : contracts
-  packages ||--o{ package_engineers : assigns
-  users ||--o{ package_engineers : inspects
-  packages ||--o{ rfis : has
-  layers ||--o{ rfis : targets
-  layers ||--o| curing_times : requires
-  rfis ||--o{ approved_stretches : produces
-  rfis ||--o{ attachments : stores
-  users ||--o{ notifications : receives
-  packages ||--o{ monthly_plans : plans
-  layers ||--o{ monthly_plans : plans
-```
-
-### Core Design Choices
-- **Integer-metre chainage:** `12+300` is stored as `12300` (`INT`). No floating-point rounding errors.
-- **Half-open intervals `[start_m, end_m)`:** `10+000–10+500` and `10+500–10+700` touch at `10500` without overlapping (`int4range(start_m, end_m)`).
-- **PostgreSQL exclusion constraints:**
-  - `approved_stretches_no_overlap`: `EXCLUDE USING gist (package_id WITH =, layer_id WITH =, int4range(start_m, end_m) WITH &&)`
-  - `rfis_no_open_overlap`: same exclusion constraint on `rfis` `WHERE (status IN ('SUBMITTED', 'SCHEDULED', 'INSPECTED'))`
-- **Immutable `audit_log`:** A `BEFORE UPDATE OR DELETE` trigger raises an exception and `UPDATE, DELETE` are revoked from `PUBLIC`.
+## 11. Key Algorithms & Concurrency Strategy
 
 ### Key Algorithms
-- **Layer Rule (`submit`):** `missing = subtractIntervals(rfiRange, mergeIntervals(approved_stretches of prevLayer))`. If non-empty, returns `422 LAYER_NOT_APPROVED` listing each missing stretch.
-- **Partial Approval:** Inserts `[approvedStartM, approvedEndM)` into `approved_stretches`, sets parent RFI to `PARTLY_APPROVED`, and generates 1 or 2 `DRAFT` revision rows (`/R1`, `/R2`) for the rejected remainder(s).
+- **Layer Rule (`submit`):** `missing = subtractIntervals(rfiRange, mergeIntervals(approved_stretches of prevLayer))`. If non-empty, returns `422 LAYER_NOT_APPROVED` listing each missing stretch (e.g. `"GSB not approved on 10+500 to 10+700"`).
+- **Partial Approval:** Inserts `[approvedStartM, approvedEndM)` into `approved_stretches`, sets parent RFI to `PARTLY_APPROVED`, and uses `subtractIntervals` to generate 1 or 2 `DRAFT` revision rows (`/R1`, `/R2`) for the rejected remainder(s).
 - **Strip View:** Merges and slices `[start_m, end_m)` with precedence `APPROVED > UNDER_INSPECTION > REJECTED > NOT_STARTED`.
 - **Days Behind:** Linearly interpolates monthly plans; returns `0` if `actualToday >= plannedToday`, otherwise `floor((today - D) / 1 day)` where `D` is the earliest date the interpolated plan reached `actualToday`.
-- **Stuck Stretches:** Approved stretches older than 30 days minus non-`DRAFT` RFIs on the next layer, plus `SUBMITTED`/`SCHEDULED` RFIs waiting > 48 hours.
+- **Stuck Stretches:** Approved stretches older than 30 days (via injectable `clock`) minus non-`DRAFT` RFIs on the next layer, plus `SUBMITTED`/`SCHEDULED` RFIs waiting > 48 hours.
 
 ### Concurrency Strategy
 1. **Advisory locks on submit:** `pg_advisory_xact_lock(package_id, layer_id)` serializes concurrent submissions on the same package and layer.
@@ -275,7 +302,7 @@ erDiagram
 
 ---
 
-## 10. Assigned Variant: A — Curing Time
+## 12. Assigned Variant: A — Curing Time
 
 - **Schema:** `curing_times(layer_id PRIMARY KEY, hours INT)` (seeded with `GSB: 24h`, `WMM: 24h`, `DBM: 72h`).
 - **Rule:** On `submit`, after verifying the lower layer is approved over the full stretch, `findUncuredStretches()` checks every overlapping lower-layer `approved_stretches.approved_at + hours` against `clock.now()`.
@@ -286,7 +313,7 @@ See [docs/ASSUMPTIONS.md](./docs/ASSUMPTIONS.md) for all design assumptions.
 
 ---
 
-## 11. Testing & CI
+## 13. Testing & CI
 
 ```bash
 # 1. Backend unit tests (25 tests, no DB required)
@@ -306,7 +333,7 @@ GitHub Actions ([.github/workflows/ci.yml](./.github/workflows/ci.yml)) runs bac
 
 ---
 
-## 12. Deployment (Render + Vercel)
+## 14. Deployment (Render + Vercel)
 
 ### Option A: Render Blueprint (All-in-One)
 Use [render.yaml](./render.yaml) via **Render Dashboard → New + → Blueprint**.
@@ -314,17 +341,17 @@ Use [render.yaml](./render.yaml) via **Render Dashboard → New + → Blueprint*
 ### Option B: Render (PostgreSQL + Backend) + Vercel (Frontend)
 1. **PostgreSQL on Render:** Create a **PostgreSQL 16** database in the same region as your web service and copy its **Internal Database URL**.
 2. **Backend on Render:**
-   - Connect the repo (`main`), set **Root Directory** to `backend` (or Docker runtime using `backend/Dockerfile`, which runs `npm run migrate:up && npm run seed && npx tsx src/server.ts`).
+   - Connect the repo (`main`), use Docker runtime (`backend/Dockerfile`, which runs `npm run migrate:up && npm run seed && npx tsx src/server.ts`) or Node runtime (`Root Directory: backend`, `Start Command: npm run migrate:up && npm run seed && npm start`).
    - Set environment variables: `NODE_ENV=production`, `PORT=4000`, `DATABASE_URL=<Internal Database URL>`, `JWT_SECRET=<32+ char secret>`, `JWT_EXPIRES_IN=12h`, `CORS_ORIGIN=https://<your-vercel-domain>`, `DEV_CLOCK=false` (or `true` for demo time-travel), `UPLOAD_DIR=/tmp/uploads`.
    - Set Health Check Path to `/api/v1/health`.
 3. **Frontend on Vercel:**
    - Import the repo, set **Root Directory** to `frontend`, **Framework Preset** to `Vite` (not `Container`), **Build Command** to `npm run build`, **Output Directory** to `dist`.
    - Set `VITE_API_URL=https://<your-render-domain>/api/v1`.
-   - [frontend/vercel.json](./frontend/vercel.json) handles SPA client-side route rewrites.
+   - [frontend/vercel.json](./frontend/vercel.json) handles SPA client-side route rewrites (`/assets/*` and `/index.html` excluded).
 
 ---
 
-## 13. Panel Live Demo Script
+## 15. Panel Live Demo Script
 
 1. **Login as Contractor (`contractor@abc.com`)** using the quick-login button.
 2. Go to **Raise RFI**, select `PKG1`, layer `WMM`, `10+000` to `11+000`, enter a description, and click **Save & Submit**.
